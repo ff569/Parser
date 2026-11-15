@@ -1,0 +1,2 @@
+class SourceBlocked(Exception):
+    pass
