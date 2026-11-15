@@ -1,0 +1,45 @@
+name: Parser
+
+on:
+  repository_dispatch:
+    types: [parse_job]
+  workflow_dispatch:
+    inputs:
+      job_type:
+        description: "vk_groups | gis_places"
+        required: true
+        default: "vk_groups"
+      query:
+        description: "Query (vk) or 'city, rubric' (2gis)"
+        required: false
+        default: ""
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements-actions.txt
+
+      - name: Parse and deliver
+        env:
+          JOB_ID: ${{ github.event.client_payload.job_id || 0 }}
+          USER_ID: ${{ github.event.client_payload.user_id || secrets.ADMIN_ID }}
+          JOB_TYPE: ${{ github.event.client_payload.job_type || inputs.job_type }}
+          PARAMS_JSON: ${{ toJSON(github.event.client_payload.params) }}
+          FILE_LABEL: ${{ github.event.client_payload.file_label }}
+          INPUT_QUERY: ${{ inputs.query }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          VK_TOKEN: ${{ secrets.VK_TOKEN }}
+          DGIS_API_KEY: ${{ secrets.DGIS_API_KEY }}
+          RENDER_BASE_URL: ${{ secrets.RENDER_BASE_URL }}
+          WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+        run: python parsers/run_actions.py
