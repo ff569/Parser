@@ -9,9 +9,9 @@ from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
-from aiogram.client.default import DefaultBotProperties
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
@@ -531,7 +531,11 @@ async def main() -> None:
     app.router.add_post("/worker/heartbeat", worker_heartbeat)
 
     log.info("starting webhook server on 0.0.0.0:%s", config.PORT)
-    web.run_app(app, host="0.0.0.0", port=config.PORT)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=config.PORT)
+    await site.start()
+    await asyncio.Event().wait()
 
 
 if __name__ == "__main__":
