@@ -37,7 +37,6 @@ jobs:
           FILE_LABEL: ${{ github.event.client_payload.file_label }}
           INPUT_QUERY: ${{ inputs.query }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          VK_TOKEN: ${{ secrets.VK_TOKEN }}
           DGIS_API_KEY: ${{ secrets.DGIS_API_KEY }}
           RENDER_BASE_URL: ${{ secrets.RENDER_BASE_URL }}
           WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
