@@ -6,8 +6,8 @@ PRODUCTS = {
             "описание, контакты, дата последнего поста. Готовый Excel-файл."
         ),
         "price_stars": 150,
-        "sla": "10–30 минут",
-        "executor": "actions",
+        "sla": "до 12 часов",
+        "executor": "termux",
         "params_prompt": "Введите нишу для поиска сообществ, например:\nманикюр казань",
         "default_limit": 300,
         "max_limit": 1000,
