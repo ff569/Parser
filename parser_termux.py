@@ -178,12 +178,32 @@ async def _process_job(session: aiohttp.ClientSession, job: dict) -> str:
         return "error"
 
 
+async def _watch_public_ip(session: aiohttp.ClientSession, known_ip: str) -> str:
+    try:
+        async with session.get(
+            "https://api.ipify.org", timeout=aiohttp.ClientTimeout(total=15)
+        ) as resp:
+            ip = (await resp.text()).strip()
+    except Exception:
+        return known_ip
+    if ip and ip != known_ip:
+        log.warning(
+            "public IP changed: %s -> %s (VK/Avito discovery needs a residential IP; if this is a VPN, turn it off)",
+            known_ip or "unknown",
+            ip,
+        )
+        return ip
+    return known_ip
+
+
 async def worker_loop() -> None:
     worker_id = os.environ.get("WORKER_ID", "termux-1")
     version = "1.0"
     last_heartbeat = 0.0
     blocked_streak = 0
     paused_until = 0.0
+    known_ip = ""
+    last_ip_check = 0.0
     async with aiohttp.ClientSession(headers={"X-Worker-Token": config.WORKER_TOKEN}) as session:
         log.info("worker %s started, polling %s", worker_id, config.BASE_URL)
         while True:
@@ -191,6 +211,9 @@ async def worker_loop() -> None:
             if now - last_heartbeat >= HEARTBEAT_INTERVAL:
                 await _heartbeat(session, worker_id, version)
                 last_heartbeat = now
+            if now - last_ip_check >= 600:
+                known_ip = await _watch_public_ip(session, known_ip)
+                last_ip_check = now
             if now < paused_until:
                 await asyncio.sleep(POLL_INTERVAL)
                 continue
