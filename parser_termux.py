@@ -50,7 +50,7 @@ async def _heartbeat(session: aiohttp.ClientSession, worker_id: str, version: st
     payload = {"worker_id": worker_id, "version": version + _battery_status()}
     try:
         async with session.post(
-            f"{config.BASE_URL}/worker/heartbeat", json=payload, timeout=aiohttp.ClientTimeout(total=30)
+            f"{config.BASE_URL}/worker/heartbeat", json=payload, timeout=aiohttp.ClientTimeout(total=90)
         ) as resp:
             if resp.status != 200:
                 log.warning("heartbeat %s: %s", resp.status, await resp.text())
@@ -63,7 +63,7 @@ async def _fetch_job(session: aiohttp.ClientSession, worker_id: str) -> dict | N
         async with session.get(
             f"{config.BASE_URL}/worker/jobs",
             params={"worker_id": worker_id, "executor": "termux", "limit": 1},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=aiohttp.ClientTimeout(total=90),
         ) as resp:
             if resp.status != 200:
                 log.warning("fetch jobs %s: %s", resp.status, await resp.text())
@@ -79,7 +79,7 @@ async def _report_done(session: aiohttp.ClientSession, job_id: int, rows: int, s
     async with session.post(
         f"{config.BASE_URL}/worker/jobs/{job_id}/done",
         json={"summary": {"rows": rows, "source": source}},
-        timeout=aiohttp.ClientTimeout(total=30),
+        timeout=aiohttp.ClientTimeout(total=90),
     ) as resp:
         if resp.status != 200:
             raise RuntimeError(f"done {resp.status}: {await resp.text()}")
@@ -92,7 +92,7 @@ async def _report_error(
         async with session.post(
             f"{config.BASE_URL}/worker/jobs/{job_id}/error",
             json={"stage": stage, "code": code, "message": message[:500]},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=aiohttp.ClientTimeout(total=90),
         ) as resp:
             if resp.status != 200:
                 log.warning("error report %s: %s", resp.status, await resp.text())
