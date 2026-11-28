@@ -39,13 +39,13 @@ def parse_gis_places(city: str, rubric: str, limit: int = 400, api_key: str = ""
     params = {
         "q": f"{city} {rubric}",
         "key": key,
-        "page_size": 10,
+        "page_size": 25,
         "fields": "items.point,items.contact_groups,items.address_name,items.rubrics",
         "locale": "ru_RU",
     }
     rows = []
     page = 1
-    while len(rows) < limit and page <= 100:
+    while len(rows) < limit and page <= 5:
         params["page"] = page
         resp = requests.get(API_URL, params=params, timeout=30)
         resp.raise_for_status()
