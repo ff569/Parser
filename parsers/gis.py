@@ -38,10 +38,11 @@ def parse_gis_places(city: str, rubric: str, limit: int = 400, api_key: str = ""
         resp = requests.get(API_URL, params=params, timeout=30)
         resp.raise_for_status()
         data = resp.json()
-        if not data.get("is_success"):
-            error = data.get("error") or {}
+        meta = data.get("meta") or {}
+        if not meta.get("is_success"):
+            error = meta.get("error") or {}
             raise RuntimeError(
-                f"2gis api error: {error.get('type', 'unknown')}: {error.get('message', '')}"
+                f"2gis api error: {error.get('type', 'unknown')} (code {meta.get('code', '?')}): {error.get('message', '')}"
             )
         items = (data.get("result") or {}).get("items") or []
         if not items:
