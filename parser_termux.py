@@ -176,7 +176,7 @@ async def worker_loop() -> None:
     last_heartbeat = 0.0
     blocked_streak = 0
     paused_until = 0.0
-    async with aiohttp.ClientSession(headers={"X-Worker-Token": WORKER_TOKEN}) as session:
+    async with aiohttp.ClientSession(headers={"X-Worker-Token": config.WORKER_TOKEN}) as session:
         log.info("worker %s started, polling %s", worker_id, config.BASE_URL)
         while True:
             now = time.time()
