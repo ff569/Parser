@@ -22,7 +22,7 @@ config.py                env-конфиг
 texts.py                 все тексты для клиентов
 products.py              каталог: цены в Stars, SLA, executor
 parser_termux.py         Termux-воркер: цикл 60 с, heartbeat 5 мин, Авито/WB, Excel
-parsers/vk.py            парсер ВК (vk_api)
+parsers/vk.py            парсер ВК: discovery через поисковые движки + официальный API с анонимным токеном клиента (без VK_TOKEN)
 parsers/gis.py           парсер 2ГИС (официальный Catalog API)
 parsers/avito.py         парсер Авито (aiohttp + браузерные заголовки)
 parsers/wb.py            парсер WB (публичный search API)
@@ -47,8 +47,9 @@ parsers/run_actions.py   раннер для GitHub Actions
    | `BASE_URL` | `https://<ваш-сервис>.onrender.com` |
    | `GITHUB_REPO` | `ff569/Parser` |
    | `GITHUB_TOKEN` | Personal Access Token (classic) со scope `repo` — для `repository_dispatch` |
-   | `VK_TOKEN` | токен ВК для парсера (нужен и здесь, и в GitHub Secrets) |
    | `DGIS_API_KEY` | ключ Catalog API 2ГИС |
+
+Для парсера ВК токен пользователя не нужен: он сам получает анонимный токен официального мобильного клиента и обогащает данные через официальный API. При желании креды клиента можно переопределить переменными `VK_CLIENT_ID` / `VK_CLIENT_SECRET`.
 4. Free-план засыпает через 15 минут — добавьте в cron-job.org бесплатный HTTP-пинг `GET https://<ваш-сервис>.onrender.com/` каждые 10 минут.
 
 Webhook ставится автоматически при старте: `BASE_URL + /webhook/<BOT_TOKEN>`.
@@ -57,7 +58,6 @@ Webhook ставится автоматически при старте: `BASE_U
 
 1. В репозитории: Settings → Secrets and variables → Actions, добавьте:
    - `BOT_TOKEN` — тот же токен бота (Actions сам отправляет файл клиенту через `sendDocument`);
-   - `VK_TOKEN` — токен ВК;
    - `DGIS_API_KEY` — ключ 2ГИС;
    - `RENDER_BASE_URL` — `https://<ваш-сервис>.onrender.com`;
    - `WORKER_TOKEN` — тот же секрет воркера;
@@ -125,9 +125,16 @@ python main.py
 
 Для локальной отладки webhook нужен публичный URL (например, временный туннель) в `BASE_URL`; для продакшена на Render это не требуется.
 
-## 6. Безопасность
+## 7. Как работает парсер ВК без токена
 
-- Все секреты только в env (`BOT_TOKEN`, `ADMIN_ID`, `WORKER_TOKEN`, `GITHUB_TOKEN`, `VK_TOKEN`, `DGIS_API_KEY`) и в GitHub Secrets. В коде и в git их нет.
+Официальный API ВК закрыт подтверждением личности, а HTML-поиск vk.com анонимно отдаёт только JS-заглушку. Поэтому парсер устроен из двух слоёв:
+
+1. **Discovery** — кандидаты на сообщества ищутся через поисковые движки (Bing → DuckDuckGo lite → Mojeek) по запросу `site:vk.com <ниша>`; из выдачи извлекаются `club/public/event`-id и короткие адреса сообществ.
+2. **Enrichment** — каждый кандидат проверяется и обогащается через официальный API ВК с анонимным токеном официального Android-клиента (`api.vk.com/oauth/get_anonym_token` — выдаётся свободно, без логина и без подтверждения личности). Запрос `wall.get(extended=1)` возвращает название, короткий адрес, описание, точное число подписчиков и дату последнего поста; закрытые и удалённые сообщества отсеиваются автоматически.
+
+Результат — тот же формат Excel, что и раньше. Нюанс: если поисковые движки блокируют IP раннера (у Actions это Azure — обычно ок), job завершится понятной ошибкой и заказ уйдёт в ретрай/возврат Stars; в этом случае ВК-заказы можно временно переключить на Termux-воркер (жилой IP), добавив в `products.py` продукту `vk_groups` значение `executor: "termux"`.
+
+- Все секреты только в env (`BOT_TOKEN`, `ADMIN_ID`, `WORKER_TOKEN`, `GITHUB_TOKEN`, `DGIS_API_KEY`) и в GitHub Secrets. В коде и в git их нет.
 - Ротация `WORKER_TOKEN` — простой редеплой на Render + обновление в Termux/Secrets.
 - Файлы нигде не хранятся: Excel создается во временном файле, отправляется клиенту и удаляется в `finally`.
 - Каждый Excel содержит скрытую колонку `label` с меткой заказа (`file_label`) — при сливе базы видно, чей заказ.

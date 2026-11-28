@@ -19,7 +19,6 @@ PORT = _int("PORT", 8080)
 
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "")
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-VK_TOKEN = os.environ.get("VK_TOKEN", "")
 DGIS_API_KEY = os.environ.get("DGIS_API_KEY", "")
 
 HEARTBEAT_STALE_MIN = _int("HEARTBEAT_STALE_MIN", 60)

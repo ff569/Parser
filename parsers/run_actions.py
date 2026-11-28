@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import sys
@@ -75,7 +76,9 @@ def main():
     started = time.time()
     try:
         if job_type == "vk_groups":
-            headers, rows = parse_vk_groups(params["query"], params.get("limit", 300))
+            headers, rows = asyncio.run(
+                parse_vk_groups(params["query"], params.get("limit", 300))
+            )
             source = "vk"
         elif job_type == "gis_places":
             headers, rows = parse_gis_places(
