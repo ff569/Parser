@@ -38,6 +38,8 @@ jobs:
           INPUT_QUERY: ${{ inputs.query }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           DGIS_API_KEY: ${{ secrets.DGIS_API_KEY }}
+          CSE_API_KEY: ${{ secrets.CSE_API_KEY }}
+          CSE_CX: ${{ secrets.CSE_CX }}
           RENDER_BASE_URL: ${{ secrets.RENDER_BASE_URL }}
           WORKER_TOKEN: ${{ secrets.WORKER_TOKEN }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}

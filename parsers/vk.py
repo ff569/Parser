@@ -23,6 +23,11 @@ VK_CLIENT_SECRET = os.environ.get("VK_CLIENT_SECRET", "hHbZxrka2uZ6jB1inYsH")
 VK_API_VERSION = "5.199"
 ANONYM_UA = "VKAndroidApp/8.42-15362 (Android 13; SDK 33; Pixel 7; ru; 420x900)"
 
+CSE_API_KEY = os.environ.get("CSE_API_KEY", "")
+CSE_CX = os.environ.get("CSE_CX", "")
+CSE_URL = "https://www.googleapis.com/customsearch/v1"
+CSE_RESULTS_PER_PAGE = 10
+
 BROWSER_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -154,6 +159,43 @@ async def _fetch_html(session: aiohttp.ClientSession, url: str, params=None, dat
         return ""
 
 
+async def _engine_cse(session, q, want):
+    if not (CSE_API_KEY and CSE_CX):
+        return []
+    pages = min((want + CSE_RESULTS_PER_PAGE - 1) // CSE_RESULTS_PER_PAGE, 10)
+    out = []
+    for page in range(pages):
+        params = {
+            "key": CSE_API_KEY,
+            "cx": CSE_CX,
+            "q": q,
+            "num": str(CSE_RESULTS_PER_PAGE),
+            "start": str(page * CSE_RESULTS_PER_PAGE + 1),
+        }
+        try:
+            async with session.get(CSE_URL, params=params, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                if resp.status != 200:
+                    log.warning("vk discovery: cse -> HTTP %s", resp.status)
+                    return out
+                data = await resp.json(content_type=None)
+        except Exception as exc:
+            log.warning("vk discovery: cse failed: %s", exc)
+            return out
+        items = data.get("items") or []
+        for item in items:
+            link = item.get("link") or ""
+            m = re.match(r"https?://(?:m\.)?vk\.(?:com|ru)/(?:club|public|event)(\d+)$", link)
+            if m:
+                out.append(m.group(1))
+                continue
+            m = re.match(r"https?://(?:m\.)?vk\.(?:com|ru)/([A-Za-z][A-Za-z0-9_.]{2,60})$", link)
+            if m and m.group(1).lower() not in _SERVICE_PATHS and not m.group(1).endswith(".php"):
+                out.append(m.group(1))
+        if len(out) >= want or not items:
+            break
+    return out
+
+
 async def _engine_bing(session, q, want):
     out = []
     for first in (1, 31, 61, 91):
@@ -218,6 +260,7 @@ async def _engine_searx(session, q, want):
 async def _discover(session: aiohttp.ClientSession, query: str, want: int) -> list:
     q = f"site:vk.com {query}"
     engines = (
+        _engine_cse,
         _engine_bing,
         _engine_google,
         _engine_ddg_lite,
