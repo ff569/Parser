@@ -19,6 +19,18 @@ def _extract_contacts(item: dict) -> tuple[str, str]:
     return "; ".join(phones), website
 
 
+def _join_rubrics(rubrics) -> str:
+    names = []
+    for r in rubrics or []:
+        if isinstance(r, dict):
+            name = r.get("name") or r.get("title") or ""
+            if name:
+                names.append(name)
+        elif isinstance(r, str) and r:
+            names.append(r)
+    return ", ".join(names)
+
+
 def parse_gis_places(city: str, rubric: str, limit: int = 400, api_key: str = "") -> tuple[list, list]:
     key = api_key or os.environ.get("DGIS_API_KEY", "")
     if not key:
@@ -58,7 +70,7 @@ def parse_gis_places(city: str, rubric: str, limit: int = 400, api_key: str = ""
                     item.get("address_name", ""),
                     phones,
                     website,
-                    ", ".join(item.get("rubrics") or []),
+                    _join_rubrics(item.get("rubrics")),
                     point.get("lat", ""),
                     point.get("lon", ""),
                 ]

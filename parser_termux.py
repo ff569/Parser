@@ -15,6 +15,7 @@ import config
 from parsers.avito import parse_avito
 from parsers.base import SourceBlocked
 from parsers.excel import build_xlsx
+from parsers.vk import parse_vk_groups
 from parsers.wb import parse_wb
 
 POLL_INTERVAL = 60
@@ -125,6 +126,11 @@ async def _run_parser(job: dict) -> tuple[list, list, str]:
             params["query"], params.get("city", "all"), params.get("limit", 200)
         )
         return headers, rows, "avito"
+    if job_type == "vk_groups":
+        headers, rows = await parse_vk_groups(
+            params["query"], params.get("limit", 300)
+        )
+        return headers, rows, "vk"
     if job_type == "wb_niche":
         headers, rows = await parse_wb(
             params["query"], params.get("sort", "price_asc"), params.get("limit", 200)
@@ -142,10 +148,12 @@ async def _process_job(session: aiohttp.ClientSession, job: dict) -> str:
         except SourceBlocked as exc:
             await _report_error(session, job_id, "fetch", "source_blocked", str(exc))
             log.warning("job %s source blocked: %s", job_id, exc)
+            await asyncio.sleep(60)
             return "blocked"
         except Exception as exc:
             await _report_error(session, job_id, "parse", type(exc).__name__, str(exc))
             log.exception("job %s parse failed", job_id)
+            await asyncio.sleep(30)
             return "error"
 
         fd, path = tempfile.mkstemp(suffix=".xlsx")
