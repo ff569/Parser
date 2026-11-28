@@ -1,6 +1,10 @@
 import os
 
 
+def _clean(value: str) -> str:
+    return value.strip().strip('"').strip("'").strip()
+
+
 def _int(name: str, default: int = 0) -> int:
     raw = os.environ.get(name, "")
     try:
@@ -9,10 +13,10 @@ def _int(name: str, default: int = 0) -> int:
         return default
 
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+BOT_TOKEN = _clean(os.environ.get("BOT_TOKEN", ""))
 ADMIN_ID = _int("ADMIN_ID")
-WORKER_TOKEN = os.environ.get("WORKER_TOKEN", "").strip()
-BASE_URL = os.environ.get("BASE_URL", "").strip().rstrip("/")
+WORKER_TOKEN = _clean(os.environ.get("WORKER_TOKEN", ""))
+BASE_URL = _clean(os.environ.get("BASE_URL", "")).rstrip("/")
 WEBHOOK_PATH = os.environ.get("WEBHOOK_PATH", "")
 DB_PATH = os.environ.get("DB_PATH", "data.db")
 PORT = _int("PORT", 8080)
