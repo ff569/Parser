@@ -1,11 +1,14 @@
 import asyncio
 import json
+import logging
 import os
 import sys
 import tempfile
 import time
 
 import requests
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
