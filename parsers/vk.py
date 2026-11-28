@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import logging
 import os
 import re
 import time
@@ -9,6 +11,8 @@ from html import unescape
 import aiohttp
 
 from parsers.base import SourceBlocked
+
+log = logging.getLogger(__name__)
 
 HEADERS = ["name", "screen_name", "members", "contacts", "description", "last_post_date"]
 
@@ -101,12 +105,25 @@ async def _api_call(session: aiohttp.ClientSession, method: str, retries: int = 
         raise RuntimeError(f"vk {method} error {code}: {error.get('error_msg')}")
 
 
+def _decode_bing_redirect(href: str) -> str:
+    m = re.search(r"[&?]u=a1([A-Za-z0-9_-]+)", href)
+    if not m:
+        return href
+    padded = m.group(1) + "=" * (-len(m.group(1)) % 4)
+    try:
+        return base64.urlsafe_b64decode(padded).decode("utf-8", "ignore")
+    except Exception:
+        return href
+
+
 def _extract_candidates(html: str) -> list:
     if not html:
         return []
     found = []
     for href in re.findall(r'href="([^"]+)"', html):
         href = unescape(href)
+        if "/ck/a" in href:
+            href = _decode_bing_redirect(href)
         m = re.search(r"/(?:club|public|event)(\d+)", href)
         if m:
             found.append(m.group(1))
@@ -118,6 +135,7 @@ def _extract_candidates(html: str) -> list:
 
 
 async def _fetch_html(session: aiohttp.ClientSession, url: str, params=None, data=None) -> str:
+    host = urllib.parse.urlsplit(url).netloc
     try:
         async with session.request(
             "POST" if data else "GET",
@@ -128,32 +146,102 @@ async def _fetch_html(session: aiohttp.ClientSession, url: str, params=None, dat
             timeout=aiohttp.ClientTimeout(total=25),
         ) as resp:
             if resp.status != 200:
+                log.warning("vk discovery: %s -> HTTP %s", host, resp.status)
                 return ""
             return await resp.text()
-    except Exception:
+    except Exception as exc:
+        log.warning("vk discovery: %s failed: %s", host, exc)
         return ""
 
 
-async def _discover(session: aiohttp.ClientSession, query: str, want: int) -> list:
-    q = urllib.parse.quote_plus(f"site:vk.com {query}")
-    candidates = []
+async def _engine_bing(session, q, want):
+    out = []
     for first in (1, 31, 61, 91):
         html = await _fetch_html(
             session, "https://www.bing.com/search", params={"q": q, "count": "30", "first": str(first)}
         )
         found = _extract_candidates(html)
-        candidates += found
-        if not found or len(candidates) >= want:
+        out += found
+        if not found or len(out) >= want:
             break
-    if len(candidates) < want:
-        html = await _fetch_html(
-            session, "https://html.duckduckgo.com/html/", data={"q": q, "kl": "ru-ru"}
-        )
-        candidates += _extract_candidates(html)
-    if len(candidates) < want:
-        html = await _fetch_html(session, "https://www.mojeek.com/search", params={"q": q})
-        candidates += _extract_candidates(html)
-    return list(dict.fromkeys(candidates))[:want]
+    return out
+
+
+async def _engine_google(session, q, want):
+    html = await _fetch_html(
+        session, "https://www.google.com/search", params={"q": q, "num": "50", "hl": "ru", "filter": "0"}
+    )
+    return _extract_candidates(html)
+
+
+async def _engine_ddg_lite(session, q, want):
+    html = await _fetch_html(session, "https://lite.duckduckgo.com/lite/", params={"q": q, "kl": "ru-ru"})
+    return _extract_candidates(html)
+
+
+async def _engine_ddg_html(session, q, want):
+    html = await _fetch_html(session, "https://html.duckduckgo.com/html/", data={"q": q, "kl": "ru-ru"})
+    return _extract_candidates(html)
+
+
+async def _engine_mojeek(session, q, want):
+    html = await _fetch_html(session, "https://www.mojeek.com/search", params={"q": q})
+    return _extract_candidates(html)
+
+
+async def _engine_ecosia(session, q, want):
+    html = await _fetch_html(session, "https://www.ecosia.org/search", params={"q": q})
+    return _extract_candidates(html)
+
+
+async def _engine_startpage(session, q, want):
+    html = await _fetch_html(
+        session, "https://www.startpage.com/sp/search", params={"query": q, "cat": "web", "language": "russian"}
+    )
+    return _extract_candidates(html)
+
+
+async def _engine_brave(session, q, want):
+    html = await _fetch_html(session, "https://search.brave.com/search", params={"q": q})
+    return _extract_candidates(html)
+
+
+async def _engine_searx(session, q, want):
+    for base in ("https://searx.be", "https://priv.au"):
+        html = await _fetch_html(session, base + "/search", params={"q": q, "language": "ru"})
+        found = _extract_candidates(html)
+        if found:
+            return found
+    return []
+
+
+async def _discover(session: aiohttp.ClientSession, query: str, want: int) -> list:
+    q = f"site:vk.com {query}"
+    engines = (
+        _engine_bing,
+        _engine_google,
+        _engine_ddg_lite,
+        _engine_ddg_html,
+        _engine_mojeek,
+        _engine_ecosia,
+        _engine_startpage,
+        _engine_brave,
+        _engine_searx,
+    )
+    candidates = []
+    for engine in engines:
+        try:
+            found = await engine(session, q, want)
+        except Exception as exc:
+            log.warning("vk discovery engine %s crashed: %s", engine.__name__, exc)
+            found = []
+        log.info("vk discovery engine %s -> %d candidates", engine.__name__, len(found))
+        candidates += found
+        if len(candidates) >= want:
+            break
+    unique = list(dict.fromkeys(candidates))
+    log.info("vk discovery total: %d unique candidates (want %d)", len(unique), want)
+    return unique[:want]
 
 
 async def _enrich_group(session: aiohttp.ClientSession, ref: str):
