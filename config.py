@@ -9,10 +9,10 @@ def _int(name: str, default: int = 0) -> int:
         return default
 
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_ID = _int("ADMIN_ID")
-WORKER_TOKEN = os.environ.get("WORKER_TOKEN", "")
-BASE_URL = os.environ.get("BASE_URL", "").rstrip("/")
+WORKER_TOKEN = os.environ.get("WORKER_TOKEN", "").strip()
+BASE_URL = os.environ.get("BASE_URL", "").strip().rstrip("/")
 WEBHOOK_PATH = os.environ.get("WEBHOOK_PATH", "")
 DB_PATH = os.environ.get("DB_PATH", "data.db")
 PORT = _int("PORT", 8080)
