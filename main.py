@@ -11,6 +11,7 @@ from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.client.default import DefaultBotProperties
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
@@ -184,9 +185,46 @@ async def view_product(callback: CallbackQuery, callback_data: ProductCB, state:
 async def order_product(callback: CallbackQuery, callback_data: ProductCB, state: FSMContext) -> None:
     product = PRODUCTS[callback_data.product_id]
     await state.set_state(OrderForm.waiting_params)
-    await state.update_data(product_id=callback_data.product_id)
+    await state.update_data(product_id=callback_data.product_id, is_admin=False)
     await callback.message.edit_text(
         texts.PARAMS_ASK.format(title=product["title"], prompt=product["params_prompt"]),
+        reply_markup=None,
+    )
+    await callback.answer()
+
+
+# --- АДМИН-ПАТЧ (БЕСПЛАТНЫЕ ЗАКАЗЫ) ---
+
+@router.message(Command("admin"))
+async def cmd_admin(message: Message, state: FSMContext) -> None:
+    if message.from_user.id != config.ADMIN_ID:
+        await message.answer("⛔ У вас нет доступа.")
+        return
+    
+    builder = InlineKeyboardBuilder()
+    for pid, product in PRODUCTS.items():
+        builder.button(
+            text=f"[ADMIN] {product['title']}",
+            callback_data=ProductCB(action="admin_order", product_id=pid),
+        )
+    builder.adjust(1)
+    await message.answer(
+        "🛠 <b>Админ-панель</b>\n\nВыбери продукт для теста (без оплаты):",
+        reply_markup=builder.as_markup()
+    )
+    await state.clear()
+
+@router.callback_query(ProductCB.filter(F.action == "admin_order"))
+async def admin_order_product(callback: CallbackQuery, callback_data: ProductCB, state: FSMContext) -> None:
+    if callback.from_user.id != config.ADMIN_ID:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+    
+    product = PRODUCTS[callback_data.product_id]
+    await state.set_state(OrderForm.waiting_params)
+    await state.update_data(product_id=callback_data.product_id, is_admin=True)
+    await callback.message.edit_text(
+        f"🛠 <b>[ADMIN] {product['title']}</b>\n\n{product['params_prompt']}",
         reply_markup=None,
     )
     await callback.answer()
@@ -209,13 +247,64 @@ async def receive_params(message: Message, state: FSMContext) -> None:
     await state.update_data(params=params)
     product = PRODUCTS[product_id]
     summary = ", ".join(f"{k}: {v}" for k, v in params.items() if k != "limit")
-    await message.answer(
-        f"📝 <b>Проверьте заказ</b>\n\n{product['title']}\n{summary}\n\n"
-        f"💰 {product['price_stars']} ⭐ · ⏱ {product['sla']}\n\n"
-        f"Нажмите «Оплатить» — счёт придёт следующим сообщением.",
-        reply_markup=product_kb(product_id),
-    )
+
+    data = await state.get_data()
+    is_admin = data.get("is_admin", False)
+
+    if is_admin:
+        builder = InlineKeyboardBuilder()
+        builder.button(
+            text="🛠 Создать бесплатно",
+            callback_data=ProductCB(action="admin_pay", product_id=product_id),
+        )
+        await message.answer(
+            f"📝 <b>[ADMIN] Проверьте заказ</b>\n\n{product['title']}\n{summary}\n\n"
+            f"⏱ {product['sla']}\n\n"
+            f"Нажмите «Создать бесплатно».",
+            reply_markup=builder.as_markup(),
+        )
+    else:
+        await message.answer(
+            f"📝 <b>Проверьте заказ</b>\n\n{product['title']}\n{summary}\n\n"
+            f"💰 {product['price_stars']} ⭐ · ⏱ {product['sla']}\n\n"
+            f"Нажмите «Оплатить» — счёт придёт следующим сообщением.",
+            reply_markup=product_kb(product_id),
+        )
     await state.set_state(None)
+
+
+@router.callback_query(ProductCB.filter(F.action == "admin_pay"))
+async def admin_pay_product(callback: CallbackQuery, callback_data: ProductCB, state: FSMContext, bot: Bot) -> None:
+    if callback.from_user.id != config.ADMIN_ID:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+    
+    data = await state.get_data()
+    product_id = callback_data.product_id
+    params = data.get("params") or {}
+    product = PRODUCTS.get(product_id)
+    
+    if not product:
+        await callback.answer("Продукт не найден")
+        return
+    
+    job = database.create_job(
+        user_id=callback.from_user.id,
+        job_type=product_id,
+        params=params,
+        price_stars=0,
+        executor=product["executor"],
+        charge_id="admin_test",
+    )
+    
+    await state.clear()
+    await callback.message.edit_text(f"✅ [ADMIN] Заказ #{job['id']} создан бесплатно!")
+    
+    if product["executor"] == "actions":
+        await dispatch_actions_job(bot, job)
+        await callback.message.answer(texts.ACTIONS_QUEUED)
+    else:
+        await callback.message.answer(texts.TERMUX_QUEUED)
 
 
 @router.callback_query(ProductCB.filter(F.action == "pay"))
@@ -530,7 +619,11 @@ async def main() -> None:
     app.router.add_post("/worker/heartbeat", worker_heartbeat)
 
     log.info("starting webhook server on 0.0.0.0:%s", config.PORT)
-    web.run_app(app, host="0.0.0.0", port=config.PORT)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=config.PORT)
+    await site.start()
+    await asyncio.Event().wait()
 
 
 if __name__ == "__main__":
