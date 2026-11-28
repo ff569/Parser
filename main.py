@@ -523,6 +523,7 @@ def fmt_duration(seconds: int) -> str:
 
 
 _alerted_workers: set[str] = set()
+_alerted_stale_new: set[int] = set()
 
 
 async def monitoring_cycle(bot: Bot) -> None:
@@ -532,11 +533,12 @@ async def monitoring_cycle(bot: Bot) -> None:
     for hb in database.stale_heartbeats(config.HEARTBEAT_STALE_MIN * 60):
         if hb["worker_id"] not in _alerted_workers:
             _alerted_workers.add(hb["worker_id"])
-            await alert_admin(
-                bot,
-                f"Воркер {hb['worker_id']} молчит {fmt_duration(database.now() - hb['last_seen'])}. "
-                f"В очереди {pending} заданий.",
-            )
+            if database.pending_count("termux") > 0:
+                await alert_admin(
+                    bot,
+                    f"Воркер {hb['worker_id']} молчит {fmt_duration(database.now() - hb['last_seen'])}. "
+                    f"В очереди {pending} заданий.",
+                )
     for hb in database.list_heartbeats():
         if database.now() - hb["last_seen"] <= config.HEARTBEAT_STALE_MIN * 60:
             _alerted_workers.discard(hb["worker_id"])
@@ -552,13 +554,17 @@ async def monitoring_cycle(bot: Bot) -> None:
         else:
             log.info("stale in_progress job %s requeued", job["id"])
 
-    stale_new = database.stale_new_jobs(config.JOB_NEW_STALE_MIN * 60)
+    stale_new = [j for j in database.stale_new_jobs(config.JOB_NEW_STALE_MIN * 60) if j["id"] not in _alerted_stale_new]
     if stale_new:
+        for j in stale_new:
+            _alerted_stale_new.add(j["id"])
         await alert_admin(
             bot,
             f"Очередь не разгребается: {len(stale_new)} заданий ждут более "
             f"{config.JOB_NEW_STALE_MIN // 60} ч.",
         )
+    live_stale_new = {j["id"] for j in database.stale_new_jobs(config.JOB_NEW_STALE_MIN * 60)}
+    _alerted_stale_new.intersection_update(live_stale_new)
 
     for job in database.fail_stale_termux_jobs(config.TERMUX_DEAD_REFUND_HOURS * 3600):
         await refund_job(bot, job)

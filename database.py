@@ -245,6 +245,18 @@ def stale_new_jobs(cutoff_sec: int) -> list[dict]:
         conn.close()
 
 
+def pending_count(executor: str) -> int:
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM jobs WHERE executor = ? AND status IN ('new', 'in_progress')",
+            (executor,),
+        ).fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        conn.close()
+
+
 def upsert_heartbeat(worker_id: str, version: str) -> None:
     conn = _connect()
     try:
