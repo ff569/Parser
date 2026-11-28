@@ -39,7 +39,7 @@ def parse_gis_places(city: str, rubric: str, limit: int = 400, api_key: str = ""
     params = {
         "q": f"{city} {rubric}",
         "key": key,
-        "page_size": 25,
+        "page_size": 10,
         "fields": "items.point,items.contact_groups,items.address_name,items.rubrics",
         "locale": "ru_RU",
     }
